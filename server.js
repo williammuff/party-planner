@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadLibrary } from './lib/library.js';
 import { parsePrompt, plan, sequence, reshuffleBucket, scoreTrack, transitionInfo, chartStrength, GENRE_LIST } from './lib/planner.js';
 import { readSeratoTags } from './lib/seratoTags.js';
+import { createArtCache } from './lib/artwork.js';
 import { saveCrate, crateFile, sanitizeCrateName, SERATO_DIR } from './lib/serato.js';
 import { GENRES, keyDistance } from './lib/genres.js';
 import { chartPaths, loadBillboard, loadItunes, refreshCharts, annotateCharts } from './lib/charts.js';
@@ -22,6 +23,7 @@ const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = process.env.PP_DATA_DIR || path.join(ROOT, 'data');
 const BACKUPS = path.join(DATA_DIR, 'crate-backups');
 const PRESETS = path.join(DATA_DIR, 'presets.json');
+const artThumb = createArtCache(path.join(DATA_DIR, 'art-cache'));
 const PORT = Number(process.env.PORT) || 4321;
 const HOST = '127.0.0.1';
 const DEFAULT_PARENT = 'Party Planner';
@@ -363,6 +365,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (m = url.pathname.match(/^\/api\/audio\/([0-9a-f]{12})$/))) {
       const t = lib.byId.get(m[1]);
       return t ? streamAudio(req, res, t.file) : send(res, 404, { error: 'Unknown track' });
+    }
+    // Cover art thumbnail (embedded in the file); 204 when the track has none so the UI shows a placeholder.
+    if (req.method === 'GET' && (m = url.pathname.match(/^\/api\/art\/([0-9a-f]{12})$/))) {
+      const t = lib.byId.get(m[1]);
+      let thumb = t ? await artThumb(t.id, t.file) : null;
+      // No cover in this file (common for record-pool edits): borrow one from another version of the song.
+      if (t && !thumb) {
+        lib.bySong ||= lib.tracks.reduce((map, x) => map.set(x.songKey, [...(map.get(x.songKey) || []), x]), new Map());
+        for (const other of (lib.bySong.get(t.songKey) || []).filter((x) => x.id !== t.id).slice(0, 6)) {
+          if ((thumb = await artThumb(other.id, other.file))) break;
+        }
+      }
+      if (!thumb) { res.writeHead(204, { 'Cache-Control': 'max-age=86400' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=604800' });
+      return fs.createReadStream(thumb).pipe(res);
     }
     if (req.method === 'GET' && (m = url.pathname.match(/^\/api\/track\/([0-9a-f]{12})\/serato$/))) {
       const t = lib.byId.get(m[1]);

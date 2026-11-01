@@ -493,6 +493,17 @@ function chartBadge(t) {
   return null;
 }
 
+// Cover art (embedded in the file, thumbnailed by the server). It doubles as the play button, so rows
+// stay the same height; tracks without art show a ♪ square (the image request returns no content).
+function artImg(t) {
+  return el('img', { src: `/api/art/${t.id}`, alt: '', loading: 'lazy', draggable: false, onerror: (e) => e.target.remove() });
+}
+
+function artButton(t, { playing = false, size = '', onclick } = {}) {
+  return el('button', { class: `art${size ? ` ${size}` : ''}${playing ? ' playing' : ''}`, title: 'Preview', onclick },
+    el('span', { class: 'note' }, '♪'), artImg(t), el('span', { class: 'ov' }, playing ? '❚❚' : '▶'));
+}
+
 // Popularity 0-100: the "crowd pleaser" signal used for picking, independent of genre fit.
 function popMeter(t) {
   const p = t.pop;
@@ -580,7 +591,7 @@ function trackRow(t, i, { pillar = false } = {}) {
     el('div', { class: `trk drag-row${playing ? ' playing' : ''}` },
       el('span', { class: 'num', title: pillar ? `Position ${i + 1} in the set` : isDesktop ? 'Drag this number to reorder · drag anywhere else on the row into Serato' : 'Drag to reorder' }, i + 1),
       el('span', { class: 'bar', style: `background:${bucketColor(t.bucket)}` }),
-      el('button', { class: 'play', title: 'Preview', onclick: () => playIndex(i) }, playing && !$('audio').paused ? '❚❚' : '▶'),
+      artButton(t, { playing: playing && !$('audio').paused, onclick: () => playIndex(i) }),
       el('div', { class: 'meta' },
         el('div', { class: 't', title: t.title }, chartBadge(t), t.title),
         el('div', { class: 'a' }, t.artist),
@@ -795,7 +806,7 @@ function renderSuggestions() {
   const dialLabel = Object.fromEntries((state.status?.dials || []).map((d) => [d.id, d.label]));
   const factorTip = (t) => t.factors ? `\n\nHow it scored (0–100):\n${Object.entries(t.factors).map(([k, v]) => `${dialLabel[k] || k}: ${Math.round(v * 100)}`).join('\n')}` : '';
   $('npList').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand np-row drag-row', 'data-id': t.id, draggable: true, ondragstart: (e) => fileDrag(e, t), title: `Drag into Serato${factorTip(t)}` },
-    el('button', { class: 'play', title: 'Preview', onclick: () => playTrack(t, null) }, '▶'),
+    artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
     el('div', { class: 'np-meta' },
       el('div', { class: 't' }, chartBadge(t), t.title),
       el('div', { class: 'a' }, `${t.artist} · ${t.year ?? '—'} · ${Object.keys(t.genres).map(genreLabel).join('/') || '—'}`),
@@ -843,7 +854,7 @@ function guessBucket(t) {
 function renderCands(tracks) {
   const { mode, index } = state.drawer;
   $('cands').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), title: 'Drag into Serato' },
-    el('button', { class: 'play', title: 'Preview', onclick: () => playTrack(t, null) }, '▶'),
+    artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
     el('div', {},
       el('div', { class: 't', title: t.reasons.join('\n') }, t.title),
       el('div', { class: 'a' }, `${t.artist} · ${t.year ?? '—'}${t.pop ? ` · popularity ${t.pop.score} (top ${t.pop.top}%)` : ''} · ${t.bpm ? Math.round(t.bpm) : '—'} BPM`)),
@@ -908,6 +919,7 @@ async function playTrack(t, index, { startAt } = {}) {
   state.playing = { track: t, index };
   $('player').classList.add('has-track');
   $('nowTitle').textContent = `${t.artist} – ${t.title}`;
+  $('nowArt').replaceChildren(el('span', { class: 'note' }, '♪'), artImg(t));
   $('nowMeta').textContent = [t.bpm && `${t.bpm} BPM`, t.key, t.year, t.ext?.toUpperCase()].filter(Boolean).join(' · ');
   audio.src = `/api/audio/${t.id}`;
   const tags = await getTags(t.id);
