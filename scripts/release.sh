@@ -48,7 +48,8 @@ gh release create "v$VERSION" "dist/$CODE" "dist/$CODE.sha256" "dist/$MANIFEST" 
 echo "Published v$VERSION: $(gh release view "v$VERSION" --json url -q .url)"
 
 # Full app for new installs (and Electron upgrades): only when it actually changed.
-INSTALLER_ELECTRON="$(gh release download installer -p "$MANIFEST" -O - 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).electron)}catch{console.log('')}})")"
+# (No installer yet is normal on the first run, so this lookup must not stop the script.)
+INSTALLER_ELECTRON="$( (gh release download installer -p "$MANIFEST" -O - 2>/dev/null || true) | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).electron)}catch{console.log('')}})")"
 if [ "$FORCE_FULL" = 1 ] || [ "$INSTALLER_ELECTRON" != "$ELECTRON" ]; then
   echo "Refreshing the full installer ($(du -h "dist/Party Planner.zip" | cut -f1), takes a few minutes)…"
   cp "dist/Party Planner.zip" "dist/$REPO_FULL"
