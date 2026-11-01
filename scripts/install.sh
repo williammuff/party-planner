@@ -20,6 +20,7 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 kill $SMOKE_PID 2>/dev/null || true
+wait $SMOKE_PID 2>/dev/null || true   # reap it quietly (no "Terminated" message)
 lsof -nP -iTCP:$TEST_PORT -sTCP:LISTEN -t 2>/dev/null | xargs kill 2>/dev/null || true
 if [ "$ok" != 1 ]; then
   echo "Not installed: the new build failed its startup check." >&2
