@@ -71,7 +71,7 @@ async function ensureServer() {
 }
 
 const SPLASH = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><title>Party Planner</title>
-<body style="margin:0;height:100vh;display:grid;place-items:center;background:#2b3038;color:#aab4c3;font:15px -apple-system,sans-serif">
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#5f6671;color:#e2e6ec;font:15px -apple-system,sans-serif">
 <div style="text-align:center"><div style="font-weight:700;color:#ffffff;font-size:18px;margin-bottom:6px">Party Planner</div>Reading your Serato library…</div></body>`)}`;
 
 async function createWindow() {
@@ -82,7 +82,7 @@ async function createWindow() {
     minHeight: 600,
     title: 'Party Planner',
     show: !SMOKE && !process.env.PP_HIDDEN,
-    backgroundColor: '#2b3038',
+    backgroundColor: '#5f6671',
     icon,
     webPreferences: {
       preload: path.join(ROOT, 'electron', 'preload.cjs'),

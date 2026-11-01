@@ -1017,16 +1017,28 @@ function focusTrack(index) {
   document.querySelector(`#setlist li[data-index="${index}"] .trk`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
+// Set positions in the order the rows appear on screen: pillar view is grouped by pillar and sorted
+// (popularity by default), so "next" means the row below, not the next track in the saved set.
+function navOrder() {
+  return isPillarView() ? pillarGroups().flatMap((g) => g.items.map(([, i]) => i)) : state.set.map((_, i) => i);
+}
+
+// Find the current track by id, not its old slot: a pillar ⟳ Shuffle refills slots, so the slot may
+// now hold a different song (or the previewed one may be gone, which restarts from the top row).
 // playTrack marks the track as playing synchronously, so focus after it to render the highlight.
 function step(dir) {
-  const i = state.playing?.index;
-  if (i == null) {
-    if (!state.set.length) return;
-    playIndex(0);
-    return focusTrack(0);
+  const order = navOrder();
+  if (!order.length) return;
+  const id = state.playing?.track?.id;
+  const i = id ? state.set.findIndex((t) => t.id === id) : -1;
+  const pos = i === -1 ? -1 : order.indexOf(i);
+  if (pos === -1) {
+    const first = order[0];
+    playIndex(first);
+    return focusTrack(first);
   }
-  const next = i + dir;
-  if (next < 0 || next >= state.set.length) return stopSkim();
+  const next = order[pos + dir];
+  if (next == null) return stopSkim();
   playTrack(state.set[next], next, { startAt: state.skimming ? 'skim' : undefined });
   focusTrack(next);
 }

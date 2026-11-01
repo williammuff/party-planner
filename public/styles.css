@@ -1,6 +1,6 @@
 :root {
   /* Dark grey page, light-grey cards, grey pillars, blue accent. Nothing glaring white. */
-  --bg: #2b3038;
+  --bg: #5f6671;
   --panel: #dde1e7;
   --panel-2: #cdd2da;
   --line: #b3bac5;
@@ -12,7 +12,7 @@
   --good: #0b8a5f;
   --warn: #c26a05;
   --bad: #c81e1e;
-  --slate: #1a1f27;
+  --slate: #2c323b;
   --field: #f1f3f6;
   --row: #e8ebef;
   --shadow: 0 1px 2px rgba(0, 0, 0, .15), 0 6px 18px rgba(0, 0, 0, .18);
