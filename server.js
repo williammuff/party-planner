@@ -13,7 +13,7 @@ import { saveCrate, crateFile, sanitizeCrateName, SERATO_DIR } from './lib/serat
 import { GENRES, keyDistance } from './lib/genres.js';
 import { chartPaths, loadBillboard, loadItunes, refreshCharts, annotateCharts } from './lib/charts.js';
 import { nowPlaying, suggestNext } from './lib/nowplaying.js';
-import { DIALS, PRESETS as DIAL_PRESETS } from './lib/dials.js';
+import { DIALS, DIALS_INFO, PRESETS as DIAL_PRESETS } from './lib/dials.js';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -199,6 +199,7 @@ const routes = {
     defaultParent: DEFAULT_PARENT,
     charts: chartStatus(),
     dials: DIALS,
+    dialsInfo: DIALS_INFO,
     dialPresets: DIAL_PRESETS,
   }),
 

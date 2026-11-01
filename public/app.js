@@ -759,6 +759,12 @@ function setDials(dials, { refresh = true } = {}) {
   }
 }
 
+// Small ⓘ that shows an explanation card on hover or keyboard focus (tap on a trackpad works too).
+function infoTip(text, align = 'left') {
+  return el('span', { class: `info-tip ${align}`, tabindex: '0', role: 'note', 'aria-label': text, onclick: (e) => e.preventDefault() },
+    'ⓘ', el('span', { class: 'tip-box' }, text));
+}
+
 function renderDials() {
   const defs = state.status?.dials || [];
   const presets = state.status?.dialPresets || {};
@@ -767,11 +773,12 @@ function renderDials() {
     class: `ghost small${active === id ? ' on' : ''}`, title: defs.map((d) => `${d.label} ${p.dials[d.id]}`).join(' · '),
     onclick: () => setDials(p.dials),
   }, p.label)));
-  $('npDialGrid').replaceChildren(...defs.map((d) => {
+  $('npDialsInfo').replaceChildren(state.status?.dialsInfo ? infoTip(state.status.dialsInfo) : '');
+  $('npDialGrid').replaceChildren(...defs.map((d, idx) => {
     const v = np.dials[d.id] ?? d.def;
     const out = el('span', { class: 'dial-val' }, v === 0 ? 'off' : v);
-    return el('label', { class: `dial${v === 0 ? ' off' : ''}`, title: `${d.hint}. 0 = ignore, 50 = normal, 100 = lean on it hard.` },
-      el('span', { class: 'dial-name' }, d.label, out),
+    return el('label', { class: `dial${v === 0 ? ' off' : ''}` },
+      el('span', { class: 'dial-name' }, el('span', {}, d.label, ' ', infoTip(d.info || d.hint, idx < defs.length / 2 ? 'left' : 'right')), out),
       el('input', {
         type: 'range', min: 0, max: 100, step: 5, value: v,
         oninput: (e) => {
