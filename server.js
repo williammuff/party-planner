@@ -9,6 +9,8 @@ import { loadLibrary } from './lib/library.js';
 import { parsePrompt, plan, sequence, reshuffleBucket, scoreTrack, transitionInfo, chartStrength, GENRE_LIST } from './lib/planner.js';
 import { readSeratoTags } from './lib/seratoTags.js';
 import { createArtCache } from './lib/artwork.js';
+import { computeHealth, issueTracks } from './lib/health.js';
+import { createScanner } from './lib/scan.js';
 import { saveCrate, crateFile, sanitizeCrateName, SERATO_DIR } from './lib/serato.js';
 import { GENRES, keyDistance } from './lib/genres.js';
 import { chartPaths, loadBillboard, loadItunes, refreshCharts, annotateCharts } from './lib/charts.js';
@@ -24,6 +26,7 @@ const DATA_DIR = process.env.PP_DATA_DIR || path.join(ROOT, 'data');
 const BACKUPS = path.join(DATA_DIR, 'crate-backups');
 const PRESETS = path.join(DATA_DIR, 'presets.json');
 const artThumb = createArtCache(path.join(DATA_DIR, 'art-cache'));
+const scanner = createScanner(() => lib, path.join(DATA_DIR, 'library-scan.json'));
 const PORT = Number(process.env.PORT) || 4321;
 const HOST = '127.0.0.1';
 const DEFAULT_PARENT = 'Party Planner';
@@ -351,6 +354,31 @@ const routes = {
     const list = readPresets().filter((p) => p.id !== id);
     writePresets(list);
     return { presets: list };
+  },
+
+  // Library tab: coverage + issues per signal. Issue lists send the 25 most-played tracks; crates get all.
+  'GET /api/health': async () => {
+    const h = computeHealth(lib, { charts: chartStatus(), scan: scanner });
+    return {
+      ...h,
+      scan: scanner.status(),
+      sections: h.sections.map((s) => ({
+        ...s,
+        issues: s.issues.map((i) => ({ ...i, count: i.tracks.length, tracks: i.tracks.slice(0, 25).map((t) => trackJSON(t)) })),
+      })),
+    };
+  },
+
+  'GET /api/health/scan': async () => scanner.status(),
+  'POST /api/health/scan': async () => scanner.start(),
+
+  // Save every track in an issue as a Serato crate under Party Planner ▸ Fix, for bulk-fixing in Serato.
+  'POST /api/health/crate': async ({ issue }) => {
+    const found = issueTracks(computeHealth(lib, { charts: chartStatus(), scan: scanner }), issue);
+    if (!found?.issue.tracks.length) return [404, { error: 'Nothing to put in a crate' }];
+    const result = saveCrate({ name: found.issue.label, parent: `${DEFAULT_PARENT}%%Fix`, paths: found.issue.tracks.map((t) => t.path), backupDir: BACKUPS });
+    if (!lib.crates.includes(result.fullName)) lib.crates = [...lib.crates, result.fullName].sort((a, b) => a.localeCompare(b));
+    return { ...result, tracks: found.issue.tracks.length, seratoRunning: await seratoRunning() };
   },
 
   'POST /api/reload': async () => {

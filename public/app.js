@@ -643,12 +643,147 @@ try { np.sort = localStorage.getItem('party-planner:np-sort') || 'match'; } catc
 
 // Two tabs: build a set, or follow Serato and get next-track ideas.
 function setTab(tab) {
-  document.body.classList.toggle('tab-next', tab === 'next');
+  if (!['build', 'next', 'library'].includes(tab)) tab = 'build';
+  document.body.dataset.tab = tab;
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   try { localStorage.setItem('party-planner:tab', tab); } catch { /* ignore */ }
   if (tab === 'next') {
     pollNowPlaying();
     if (!$('npList').children.length) suggest();
+  }
+  if (tab === 'library') loadHealth();
+}
+
+// ---------- library tab: how well the library supports each signal, and what to fix ----------
+
+const lib = { health: null, section: 'overview', open: new Set(), scanTimer: null };
+const STATUS_LABEL = { good: 'Good', ok: 'OK', 'needs-work': 'Needs work', unknown: 'Not checked' };
+const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}`);
+
+const libParam = new URLSearchParams(location.search).get('lib'); // e.g. ?tab=library&lib=genre
+if (libParam) lib.section = libParam;
+
+async function loadHealth() {
+  try {
+    lib.health = await api('/api/health');
+  } catch (e) {
+    $('libMain').replaceChildren(el('p', { class: 'hint' }, `Couldn't check the library: ${e.message}`));
+    return;
+  }
+  $('healthDot').hidden = false;
+  $('healthDot').className = `health-dot ${lib.health.status}`;
+  renderLibrary();
+  if (lib.health.scan?.state === 'scanning') watchScan();
+}
+
+function statusPill(st, score) {
+  return el('span', { class: `status-pill ${st}` }, STATUS_LABEL[st] || st, score != null ? ` · ${pct(score)}` : '');
+}
+
+function renderLibrary() {
+  const h = lib.health;
+  if (!h) return;
+  $('libNav').replaceChildren(
+    el('button', { class: `lib-nav-item${lib.section === 'overview' ? ' on' : ''}`, onclick: () => { lib.section = 'overview'; renderLibrary(); } },
+      el('span', { class: `dot ${h.status}` }), 'Overview', el('span', { class: 'lib-nav-score' }, pct(h.overall))),
+    ...h.sections.map((sec) => el('button', { class: `lib-nav-item${lib.section === sec.id ? ' on' : ''}`, onclick: () => { lib.section = sec.id; renderLibrary(); } },
+      el('span', { class: `dot ${sec.status}` }), sec.label, el('span', { class: 'lib-nav-score' }, pct(sec.score)))),
+    el('button', { class: 'ghost small lib-refresh', onclick: () => loadHealth(), title: 'Re-check the library (after fixing tags in Serato, use Reload library first)' }, '⟳ Re-check'));
+  const sec = h.sections.find((x) => x.id === lib.section);
+  $('libMain').replaceChildren(...(sec ? renderSection(sec) : renderOverview(h)).filter(Boolean)); // skip optional parts that are null
+}
+
+function renderOverview(h) {
+  const verdict = { good: 'Your library is in great shape: Party Planner has what it needs to pick well.', ok: 'Your library works well, with a few gaps worth fixing for better picks.', 'needs-work': 'Party Planner is guessing a lot. Fixing the sections marked "Needs work" will noticeably improve picks.' };
+  return [
+    el('div', { class: 'lib-hero' },
+      el('div', { class: `lib-score ${h.status}` }, pct(h.overall)),
+      el('div', {},
+        el('h2', {}, 'Library health'),
+        el('p', {}, verdict[h.status] || ''),
+        el('p', { class: 'hint' }, `Based on ${h.tracks.toLocaleString()} tracks (DJ tools, acapellas and instrumentals aside). Weighted toward what drives picks most: BPM, genre and year.`))),
+    el('div', { class: 'lib-cards' }, h.sections.map((sec) => el('button', { class: `lib-card ${sec.status}`, onclick: () => { lib.section = sec.id; renderLibrary(); } },
+      el('div', { class: 'lib-card-head' }, el('strong', {}, sec.label), statusPill(sec.status, sec.score)),
+      el('div', { class: 'lib-card-sum' }, sec.summary),
+      sec.issues.filter((i) => i.fixable && i.count).length ? el('div', { class: 'lib-card-issues' }, `${sec.issues.filter((i) => i.fixable && i.count).length} thing${sec.issues.filter((i) => i.fixable && i.count).length === 1 ? '' : 's'} to fix`) : null))),
+    scanBox(h.scan),
+  ];
+}
+
+function scanBox(sc) {
+  if (!sc) return null;
+  const busy = sc.state === 'scanning';
+  const text = busy ? `Scanning files for cover art and Serato analysis… ${sc.done.toLocaleString()} / ${sc.total.toLocaleString()}`
+    : sc.cached ? `File scan: ${sc.cached.toLocaleString()} files checked${sc.finishedAt ? ` (last run ${new Date(sc.finishedAt).toLocaleString()})` : ''}.`
+      : 'Cover art and Serato analysis need a one-time file scan (a few minutes; you can keep using the app).';
+  return el('div', { class: 'scan-box' },
+    el('span', {}, text),
+    busy ? el('progress', { max: sc.total || 1, value: sc.done }) : el('button', { class: 'ghost small', onclick: startScan }, sc.cached ? 'Re-scan files' : 'Scan files'));
+}
+
+async function startScan() {
+  await api('/api/health/scan', {});
+  watchScan();
+}
+
+function watchScan() {
+  clearInterval(lib.scanTimer);
+  lib.scanTimer = setInterval(async () => {
+    const sc = await api('/api/health/scan').catch(() => null);
+    if (!sc) return;
+    if (lib.health) lib.health.scan = sc;
+    if (sc.state !== 'scanning') { clearInterval(lib.scanTimer); loadHealth(); return; }
+    document.querySelectorAll('.scan-box').forEach((box) => box.replaceWith(scanBox(sc)));
+  }, 1000);
+}
+
+function renderSection(sec) {
+  const total = sec.breakdown.reduce((a, b) => a + b.count, 0) || 1;
+  return [
+    el('div', { class: 'lib-sec-head' }, el('h2', {}, sec.label), statusPill(sec.status, sec.score)),
+    el('p', { class: 'lib-sec-sum' }, sec.summary),
+    el('p', { class: 'lib-uses' }, el('strong', {}, 'How Party Planner uses it: '), sec.uses),
+    sec.needsScan ? scanBox(lib.health.scan) : null,
+    sec.breakdown.length ? el('div', { class: 'lib-breakdown' }, sec.breakdown.map((b) => el('div', { class: 'lib-bar-row' },
+      el('span', { class: 'lib-bar-label' }, b.label),
+      el('span', { class: 'lib-bar' }, el('span', { style: `width:${Math.max(0.5, (100 * b.count) / total)}%` })),
+      el('span', { class: 'lib-bar-count' }, b.count.toLocaleString())))) : null,
+    ...(sec.notes || []).map((n) => el('p', { class: 'lib-note' }, n)),
+    ...sec.issues.filter((i) => i.count).map((i) => issueCard(i)),
+    sec.missing?.length ? el('details', { class: 'issue' },
+      el('summary', {}, el('strong', {}, 'Missing files'), el('span', { class: 'issue-count' }, sec.missing.length)),
+      el('p', { class: 'hint' }, "Serato can't find these files. Relocate them in Serato (Files → Relocate Lost Files) or remove them."),
+      el('ul', { class: 'missing-list' }, sec.missing.map((m) => el('li', {}, `${m.artist ? `${m.artist} – ` : ''}${m.title}`, el('small', {}, m.path))))) : null,
+    !sec.issues.some((i) => i.count) && !sec.missing?.length && !sec.needsScan ? el('p', { class: 'lib-note good' }, 'Nothing to fix here.') : null,
+  ];
+}
+
+function issueCard(i) {
+  const open = lib.open.has(i.id);
+  return el('details', { class: 'issue', open, ontoggle: (e) => { e.target.open ? lib.open.add(i.id) : lib.open.delete(i.id); } },
+    el('summary', {}, el('strong', {}, i.label), el('span', { class: 'issue-count' }, i.count.toLocaleString()), !i.fixable ? el('span', { class: 'hint' }, ' info') : null),
+    el('p', { class: 'hint' }, i.explain),
+    el('div', { class: 'issue-actions' },
+      el('span', { class: 'hint' }, i.count > i.tracks.length ? `Most-played ${i.tracks.length} of ${i.count.toLocaleString()}:` : 'Most-played first:'),
+      i.fixable ? el('button', { class: 'ghost small', title: 'Make a Serato crate with all of these so you can fix them there', onclick: (e) => saveIssueCrate(i, e.currentTarget) }, `Save all ${i.count.toLocaleString()} as a crate`) : null),
+    el('ul', { class: 'cands issue-tracks' }, i.tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), title: `${t.location}\n${t.reasons.join(' · ')}` },
+      artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
+      el('div', { class: 'np-meta' },
+        el('div', { class: 't' }, t.title),
+        el('div', { class: 'a' }, [t.artist || '—', t.bpm ? `${Math.round(t.bpm)} BPM` : 'no BPM', t.year ? `${t.year}${t.yearSrc && t.yearSrc !== 'tag' ? ` (${t.yearSrc})` : ''}` : 'no year', Object.keys(t.genres).map(genreLabel).join('/') || 'no genre'].join(' · '))),
+      popMeter(t)))));
+}
+
+async function saveIssueCrate(i, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Saving…';
+  try {
+    const res = await api('/api/health/crate', { issue: i.id });
+    btn.textContent = `Saved to ${res.fullName.split('%%').join(' ▸ ')}${res.seratoRunning ? ' (restart Serato to see it)' : ''}`;
+  } catch (e) {
+    btn.textContent = `${label} (failed: ${e.message})`;
+    btn.disabled = false;
   }
 }
 

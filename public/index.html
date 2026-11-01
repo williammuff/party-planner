@@ -12,6 +12,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="build" id="tabBuild">Set builder</button>
       <button role="tab" data-tab="next" id="tabNext">What to play next <span class="live-dot" id="liveDot" hidden></span></button>
+      <button role="tab" data-tab="library" id="tabLibrary">Library <span class="health-dot" id="healthDot" hidden></span></button>
     </nav>
     <div class="top-status">
       <button class="update-pill" id="updatePill" hidden title="A new version of Party Planner is ready"></button>
@@ -141,6 +142,13 @@
           <button class="primary" id="saveBtn">Save crate to Serato</button>
         </div>
         <div class="save-msg" id="saveMsg" hidden></div>
+      </div>
+
+      <div class="card library-card library-only" id="libraryCard">
+        <div class="lib-layout">
+          <nav class="lib-nav" id="libNav" aria-label="Library sections"></nav>
+          <div class="lib-main" id="libMain"><p class="hint">Checking your library…</p></div>
+        </div>
       </div>
     </section>
 

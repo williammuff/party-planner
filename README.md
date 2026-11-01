@@ -70,6 +70,12 @@ Suggestions weigh transitions you've actually played after that track, genre and
 
 The "Next" button on any set track, or "Next →" on a suggestion, plans from that track instead of Serato.
 
+## Library
+
+The third tab grades how well the library supports each signal Party Planner uses, with an overall health score: **BPM, Genre, Release year, Play history, Charts, Energy & key, Artwork & analysis, Hot cues, Files**. Each section shows coverage, where the values come from, how the app uses them, and specific problems. Problem tracks are listed most-played first, and **Save all as a crate** writes them to `Party Planner ▸ Fix ▸ …` in Serato for bulk fixing.
+
+Artwork, Serato analysis and hot cues need a file scan (**Scan files**, about a minute for 30k tracks). It's cached in `data/library-scan.json`, so re-scans only read changed files. Mixed In Key's automatic cues are recognised by their names ("Cue 1"–"Cue 8").
+
 ## Getting tracks into Serato
 
 In the **desktop app**, dragging any track row (set, swap list, suggestions) is a native macOS file drag, just like dragging from Finder, so you can drop it on a Serato deck, crate or the library. No copy is made. "⇱ Drag set into Serato" drags the whole set in play order, and the "⇱ N" handle on a pillar drags that pillar. In play-order view, drag a row's **number** to reorder instead.
