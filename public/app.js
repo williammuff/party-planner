@@ -504,6 +504,16 @@ function artButton(t, { playing = false, size = '', onclick } = {}) {
     el('span', { class: 'note' }, '♪'), artImg(t), el('span', { class: 'ov' }, playing ? '❚❚' : '▶'));
 }
 
+// Double-click anywhere on a song row plays it (its buttons keep their own click behaviour). A song
+// that's already loaded carries on, or resumes if paused, rather than starting over.
+function dblPlay(t, index = null) {
+  return (e) => {
+    if (e.target.closest('button')) return;
+    if (state.playing?.track.id === t.id) audio.play();
+    else playTrack(t, index);
+  };
+}
+
 // Popularity 0-100: the "crowd pleaser" signal used for picking, independent of genre fit.
 function popMeter(t) {
   const p = t.pop;
@@ -588,7 +598,7 @@ function trackRow(t, i, { pillar = false } = {}) {
         refreshFlow();
       },
     },
-    el('div', { class: `trk drag-row${playing ? ' playing' : ''}` },
+    el('div', { class: `trk drag-row${playing ? ' playing' : ''}`, ondblclick: dblPlay(t, i) },
       el('span', { class: 'num', title: pillar ? `Position ${i + 1} in the set` : isDesktop ? 'Drag this number to reorder · drag anywhere else on the row into Serato' : 'Drag to reorder' }, i + 1),
       el('span', { class: 'bar', style: `background:${bucketColor(t.bucket)}` }),
       artButton(t, { playing: playing && !$('audio').paused, onclick: () => playIndex(i) }),
@@ -766,7 +776,7 @@ function issueCard(i) {
     el('div', { class: 'issue-actions' },
       el('span', { class: 'hint' }, i.count > i.tracks.length ? `Most-played ${i.tracks.length} of ${i.count.toLocaleString()}:` : 'Most-played first:'),
       i.fixable ? el('button', { class: 'ghost small', title: 'Make a Serato crate with all of these so you can fix them there', onclick: (e) => saveIssueCrate(i, e.currentTarget) }, `Save all ${i.count.toLocaleString()} as a crate`) : null),
-    el('ul', { class: 'cands issue-tracks' }, i.tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), title: `${t.location}\n${t.reasons.join(' · ')}` },
+    el('ul', { class: 'cands issue-tracks' }, i.tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), ondblclick: dblPlay(t), title: `${t.location}\n${t.reasons.join(' · ')}` },
       artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
       el('div', { class: 'np-meta' },
         el('div', { class: 't' }, t.title),
@@ -815,6 +825,24 @@ async function pollNowPlaying(force = false) {
   }
 }
 
+// A deck row's single click picks the deck to match; a double-click plays its song instead. The single
+// click waits briefly to tell them apart, tracked here because the rows are redrawn as Serato changes.
+let deckClick = null;
+function clickDeck(e, d) {
+  const second = deckClick?.deck === d.deck;
+  clearTimeout(deckClick?.timer);
+  deckClick = null;
+  if (second) return dblPlay(d.track)(e);
+  deckClick = {
+    deck: d.deck,
+    timer: setTimeout(() => {
+      deckClick = null;
+      np.deck = np.deck === d.deck ? null : d.deck;
+      pollNowPlaying(true);
+    }, 300),
+  };
+}
+
 function renderDecks(res) {
   const latest = res.live ? res.current?.deck : null;
   $('npDecks').replaceChildren(
@@ -825,12 +853,8 @@ function renderDecks(res) {
         class: `np-deck drag-row${matching ? ' matching' : ''}${latest === d.deck ? ' on' : ''}`,
         draggable: !!d.track,
         ondragstart: (e) => d.track && fileDrag(e, d.track),
-        title: !d.track ? 'Not in your library' : np.deck === d.deck ? 'Click to go back to following the latest deck' : `Click to match suggestions off Deck ${d.deck}`,
-        onclick: () => {
-          if (!d.track) return;
-          np.deck = np.deck === d.deck ? null : d.deck;
-          pollNowPlaying(true);
-        },
+        title: !d.track ? 'Not in your library' : np.deck === d.deck ? 'Click to go back to following the latest deck · double-click to play' : `Click to match suggestions off Deck ${d.deck} · double-click to play`,
+        onclick: (e) => d.track && clickDeck(e, d),
       },
         el('span', { class: 'np-deck-n' }, `Deck ${d.deck}`),
         el('span', { class: 'np-deck-t' }, `${d.artist || d.track?.artist || ''} – ${d.title || d.track?.title || ''}`),
@@ -947,7 +971,7 @@ function renderSuggestions() {
   for (const b of document.querySelectorAll('#npSort button')) b.classList.toggle('on', b.dataset.sort === (np.sort || 'match'));
   const dialLabel = Object.fromEntries((state.status?.dials || []).map((d) => [d.id, d.label]));
   const factorTip = (t) => t.factors ? `\n\nHow it scored (0–100):\n${Object.entries(t.factors).map(([k, v]) => `${dialLabel[k] || k}: ${Math.round(v * 100)}`).join('\n')}` : '';
-  $('npList').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand np-row drag-row', 'data-id': t.id, draggable: true, ondragstart: (e) => fileDrag(e, t), title: `Drag into Serato${factorTip(t)}` },
+  $('npList').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand np-row drag-row', 'data-id': t.id, draggable: true, ondragstart: (e) => fileDrag(e, t), ondblclick: dblPlay(t), title: `Drag into Serato${factorTip(t)}` },
     artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
     el('div', { class: 'np-meta' },
       el('div', { class: 't' }, chartBadge(t), t.title),
@@ -995,7 +1019,7 @@ function guessBucket(t) {
 
 function renderCands(tracks) {
   const { mode, index } = state.drawer;
-  $('cands').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), title: 'Drag into Serato' },
+  $('cands').replaceChildren(...(tracks.length ? tracks.map((t) => el('li', { class: 'cand drag-row', draggable: true, ondragstart: (e) => fileDrag(e, t), ondblclick: dblPlay(t), title: 'Drag into Serato' },
     artButton(t, { size: 'sm', onclick: () => playTrack(t, null) }),
     el('div', {},
       el('div', { class: 't', title: t.reasons.join('\n') }, t.title),
